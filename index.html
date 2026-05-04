@@ -1,0 +1,1958 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RaptorAI — Emergence Tracker</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+            background: #000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* 4:3 container */
+        .aspect-wrapper {
+            position: relative;
+            width: 100vw;
+            height: calc(100vw * 3 / 4);
+            max-height: 100vh;
+            max-width: calc(100vh * 4 / 3);
+            background: #f8f9fa;
+            overflow: hidden;
+            cursor: url('cursor.png') 16 16, auto !important;
+        }
+        .aspect-wrapper * {
+            cursor: url('cursor.png') 16 16, auto !important;
+        }
+
+        #map { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 0; }
+
+        /* Fullscreen button (inside bottom-right-controls) */
+        .fullscreen-btn {
+            width: 40px; height: 40px; border-radius: 8px;
+            background: #fff; border: 1.5px solid rgba(0,0,0,0.25);
+            box-shadow: 0 1px 4px rgba(0,0,0,0.12);
+            cursor: pointer; display: flex; align-items: center; justify-content: center;
+            color: #5f6368; transition: background 0.15s, color 0.15s;
+        }
+        .fullscreen-btn:hover { background: #f1f3f4; color: #202124; }
+        .fullscreen-btn svg { width: 20px; height: 20px; }
+
+        .leaflet-control-attribution { background: rgba(255,255,255,0.85)!important; color: #999!important; font-size: 9px!important; }
+        .leaflet-control-attribution a { color: #888!important; }
+        .leaflet-control-zoom { display: none; }
+
+        /* ── Side Nav ── */
+        .side-nav {
+            position: absolute; top: 120px; left: 16px; z-index: 1000;
+            display: flex; flex-direction: column; gap: 2px;
+            background: #fff; border-radius: 8px;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.12); padding: 4px 0; overflow: hidden;
+            border: 1.5px solid rgba(0,0,0,0.25);
+        }
+        .side-nav-btn {
+            width: 40px; height: 40px; display: flex; align-items: center; justify-content: center;
+            background: none; border: none; cursor: pointer; color: #5f6368;
+            transition: background 0.15s, color 0.15s; position: relative;
+        }
+        .side-nav-btn:hover { background: #f1f3f4; color: #202124; }
+        .side-nav-btn svg { width: 20px; height: 20px; }
+        .side-nav-divider { height: 1px; background: #e8eaed; margin: 2px 8px; }
+
+        /* ── Top Bar ── */
+        .top-bar {
+            position: absolute; top: 0; left: 0; right: 0; z-index: 1000;
+            padding: 12px 16px; display: flex; flex-direction: column; gap: 16px;
+            pointer-events: none;
+        }
+        .top-bar > * { pointer-events: auto; }
+
+        .search-row { display: flex; align-items: center; gap: 10px; }
+        .search-logo {
+            width: 48px; height: 48px; object-fit: cover; flex-shrink: 0;
+            cursor: pointer; transform: scale(1.35); border-radius: 8px;
+        }
+        .search-bar {
+            width: 580px; display: flex; align-items: center; background: #fff;
+            border-radius: 24px; padding: 0 8px 0 16px; height: 48px;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.12); transition: box-shadow 0.2s;
+            border: 1.5px solid rgba(0,0,0,0.25);
+        }
+        .search-bar:focus-within { box-shadow: 0 2px 8px rgba(0,0,0,0.2); border-color: rgba(0,0,0,0.35); }
+        .search-bar input { flex: 1; background: none; border: none; outline: none; color: #202124; font-size: 15px; font-family: inherit; }
+        .search-bar input::placeholder { color: #9aa0a6; }
+
+        .search-icons { display: flex; align-items: center; gap: 2px; }
+        .search-icon-btn {
+            width: 36px; height: 36px; border-radius: 50%; border: none; background: none;
+            cursor: pointer; display: flex; align-items: center; justify-content: center;
+            color: #5f6368; transition: background 0.15s;
+        }
+        .search-icon-btn:hover { background: #f1f3f4; }
+        .search-icon-btn svg { width: 18px; height: 18px; }
+
+        .profile-btn {
+            width: 36px; height: 36px; border-radius: 50%; background: #c62828; border: none;
+            display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;
+        }
+        .profile-btn span { color: #fff; font-size: 14px; font-weight: 600; }
+
+        /* Filter chips */
+        .filter-row { display: flex; gap: 8px; overflow-x: auto; padding: 0 2px 2px; scrollbar-width: none; align-items: center; }
+        .filter-row::-webkit-scrollbar { display: none; }
+        .filter-chip {
+            display: flex; align-items: center; gap: 6px; padding: 8px 16px; background: #fff;
+            border: 1.5px solid rgba(0,0,0,0.25); border-radius: 20px; color: #3c4043; font-size: 13px; font-weight: 500;
+            font-family: inherit; cursor: pointer; white-space: nowrap; transition: all 0.15s;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1); user-select: none;
+        }
+        .filter-chip:hover { background: #f1f3f4; }
+        .filter-chip.active { background: #fce4ec; color: #c62828; box-shadow: 0 1px 3px rgba(198,40,40,0.2); }
+        .chip-dot { width: 8px; height: 8px; border-radius: 50%; }
+        .chip-dot.theropod { background: #c62828; }
+        .chip-dot.pterosaur { background: #e65100; }
+        .chip-dot.marine { background: #1565c0; }
+        .chip-dot.herbivore { background: #f9a825; }
+        .chip-dot.mammal { background: #6a1b9a; }
+
+        .filter-add-btn {
+            width: 36px; height: 36px; border-radius: 50%; background: #fff; border: 1.5px solid rgba(0,0,0,0.25);
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1); cursor: pointer; display: flex;
+            align-items: center; justify-content: center; flex-shrink: 0; color: #5f6368; transition: all 0.15s;
+        }
+        .filter-add-btn:hover { background: #f1f3f4; }
+        .filter-add-btn.open { background: #fce4ec; color: #c62828; }
+        .filter-add-btn svg { width: 18px; height: 18px; transition: transform 0.2s; }
+        .filter-add-btn.open svg { transform: rotate(45deg); }
+
+        .filter-dropdown {
+            position: absolute; top: 100%; right: 0; margin-top: 6px; background: #fff;
+            border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,0.15); border: 1.5px solid rgba(0,0,0,0.25); padding: 8px 0;
+            min-width: 200px; opacity: 0; visibility: hidden; transform: translateY(-8px);
+            transition: all 0.2s; z-index: 1001;
+        }
+        .filter-dropdown.open { opacity: 1; visibility: visible; transform: translateY(0); }
+        .filter-dropdown-header { padding: 8px 16px 4px; font-size: 11px; font-weight: 600; color: #9aa0a6; text-transform: uppercase; letter-spacing: 0.5px; }
+        .filter-dropdown-item {
+            display: flex; align-items: center; gap: 10px; padding: 10px 16px; cursor: pointer;
+            transition: background 0.1s; color: #3c4043; font-size: 13px; font-weight: 500;
+        }
+        .filter-dropdown-item:hover { background: #f1f3f4; }
+        .filter-dropdown-item.active { background: #fce4ec; color: #c62828; }
+        .dropdown-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+        .dropdown-check { margin-left: auto; color: #c62828; font-size: 16px; opacity: 0; }
+        .filter-dropdown-item.active .dropdown-check { opacity: 1; }
+
+        /* ── Creature Panel ── */
+        .creature-panel {
+            position: absolute; bottom: 24px; left: 72px; width: 400px; max-height: 82vh; z-index: 1001;
+            background: #fff; border-radius: 20px; padding: 0;
+            box-shadow: 0 8px 40px rgba(0,0,0,0.18); transform: translateY(120%);
+            transition: transform 0.35s cubic-bezier(0.4, 0, 0.2, 1); overflow-y: auto; overflow-x: hidden;
+            pointer-events: auto; scrollbar-width: none;
+        }
+        .creature-panel::-webkit-scrollbar { display: none; }
+        .creature-panel.open { transform: translateY(0); }
+
+        .panel-alert-bar {
+            padding: 14px 20px; font-size: 11px; font-weight: 700; text-transform: uppercase;
+            letter-spacing: 1.2px; display: flex; align-items: center; gap: 8px;
+        }
+        .panel-alert-bar.live { background: #1b5e20; color: #fff; }
+        .panel-alert-bar.forecast { background: #0d47a1; color: #fff; }
+        .panel-alert-bar-dot { width: 8px; height: 8px; border-radius: 50%; }
+        .panel-alert-bar.live .panel-alert-bar-dot { background: #69f0ae; animation: live-blink 1.5s ease-in-out infinite; }
+        .panel-alert-bar.forecast .panel-alert-bar-dot { background: #82b1ff; }
+
+        @keyframes live-blink { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+        .creature-panel-header { padding: 20px 20px 0; }
+        .creature-img {
+            width: 56px; height: 56px; border-radius: 16px;
+            display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 28px;
+            margin-bottom: 14px;
+        }
+        .creature-img.live-bg { background: #e8f5e9; }
+        .creature-img.forecast-bg { background: #e3f2fd; }
+        .creature-info { min-width: 0; }
+        .creature-name { font-size: 26px; font-weight: 800; color: #111; letter-spacing: -0.5px; margin-bottom: 2px; }
+        .creature-species { font-size: 13px; color: #666; font-style: italic; margin-bottom: 10px; }
+        .creature-tags { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 16px; }
+        .creature-tag { padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.3px; }
+        .tag-danger { background: #c62828; color: #fff; }
+        .tag-type { background: #f5f5f5; color: #111; text-transform: uppercase; letter-spacing: 0.5px; }
+
+        .creature-panel-body { padding: 0 20px 20px; }
+
+        .panel-time { color: #111; font-size: 12px; font-weight: 600; margin-bottom: 10px; }
+        .panel-desc { color: #333; font-size: 13.5px; line-height: 1.65; margin-bottom: 16px; }
+
+        /* ── Sighting Image Placeholder ── */
+        .sighting-image-box {
+            width: 100%; aspect-ratio: 4 / 3; border-radius: 12px; background: #f5f5f5;
+            border: 2px dashed #ccc; display: flex; flex-direction: column;
+            align-items: center; justify-content: center; gap: 8px; margin-bottom: 12px;
+            overflow: hidden; position: relative;
+        }
+        .sighting-image-box.has-image {
+            border: 1.5px solid rgba(0,0,0,0.2); background: none;
+        }
+        .sighting-image-box.has-image img {
+            width: 100%; height: 100%; object-fit: cover; border-radius: 11px; display: block;
+        }
+        .sighting-image-box svg { width: 36px; height: 36px; color: #bbb; }
+        .sighting-image-box span { font-size: 12px; color: #999; font-weight: 500; }
+        .sighting-upload-btn {
+            padding: 8px 16px; background: none; border: 1.5px solid #111; border-radius: 8px;
+            font-family: inherit; font-size: 12px; font-weight: 600; color: #111;
+            cursor: pointer; transition: all 0.15s; display: flex; align-items: center; gap: 6px;
+        }
+        .sighting-upload-btn:hover { background: #111; color: #fff; }
+        .sighting-upload-btn svg { width: 14px; height: 14px; }
+
+        /* ── Gauges ── */
+        .gauge-section { margin-bottom: 16px; }
+        .gauge-row-item {
+            display: flex; align-items: center; margin-bottom: 12px; gap: 14px;
+        }
+        .gauge-label {
+            width: 110px; font-size: 13px; font-weight: 700; color: #111; text-align: right; flex-shrink: 0;
+        }
+        .gauge-bar-track { flex: 1; height: 12px; border-radius: 6px; background: #eee; position: relative; overflow: hidden; }
+        .gauge-bar-fill { height: 100%; border-radius: 6px; transition: width 0.6s ease; }
+        .gauge-bar-fill.blue { background: linear-gradient(90deg, #bbdefb, #64b5f6, #1e88e5, #0d47a1); }
+        .gauge-value { font-size: 15px; color: #000; font-weight: 800; width: 55px; flex-shrink: 0; }
+        .danger-blocks { display: flex; gap: 3px; flex: 1; align-items: center; }
+        .danger-block { flex: 1; height: 12px; border-radius: 2px; }
+
+        .panel-source {
+            margin-top: 16px; padding-top: 14px; border-top: 1px solid #eee;
+            font-size: 11px; color: #888; cursor: pointer; display: flex; align-items: center; gap: 4px;
+        }
+        .panel-source:hover { color: #111; }
+
+        /* ── AI Summary Button ── */
+        .ai-summary-btn {
+            width: 100%; margin-top: 14px; padding: 14px 18px; background: #111;
+            color: #fff; border: none; border-radius: 12px; font-family: inherit; font-size: 14px;
+            font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 10px;
+            transition: all 0.2s; letter-spacing: 0.2px;
+        }
+        .ai-summary-btn:hover { background: #333; transform: translateY(-1px); box-shadow: 0 6px 20px rgba(0,0,0,0.15); }
+        .ai-summary-btn svg { width: 18px; height: 18px; }
+
+        /* ── AI Summary Backdrop ── */
+        .ai-summary-backdrop {
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 2000;
+            background: rgba(0,0,0,0.5); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+            opacity: 0; visibility: hidden; transition: all 0.35s ease;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .ai-summary-backdrop.open { opacity: 1; visibility: visible; }
+
+        /* ── AI Summary Modal ── */
+        .ai-summary-modal {
+            width: 94vw; max-width: 1400px; height: 90vh; max-height: none;
+            background: #fff; border-radius: 16px; overflow: hidden;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.4); display: flex; flex-direction: column;
+            transform: scale(0.9) translateY(20px); transition: transform 0.35s ease;
+        }
+        .ai-summary-backdrop.open .ai-summary-modal { transform: scale(1) translateY(0); }
+
+        .ai-summary-header {
+            background: #111; padding: 14px 24px; display: flex; align-items: center; gap: 10px; flex-shrink: 0;
+        }
+        .ai-summary-header-title { color: #fff; font-size: 15px; font-weight: 700; flex: 1; letter-spacing: 0.2px; }
+        .ai-summary-close {
+            width: 32px; height: 32px; border-radius: 50%; background: rgba(255,255,255,0.12);
+            border: none; color: #fff; font-size: 18px; cursor: pointer; display: flex;
+            align-items: center; justify-content: center; transition: background 0.15s;
+        }
+        .ai-summary-close:hover { background: rgba(255,255,255,0.25); }
+
+        .ai-summary-content {
+            display: flex; flex: 1; min-height: 0; overflow: hidden;
+        }
+
+        /* Left: image */
+        .ai-summary-left {
+            width: 62%; flex-shrink: 0; display: flex; flex-direction: column;
+            background: #f5f5f5; border-right: 1px solid #eee;
+        }
+        .ai-summary-image {
+            flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+            gap: 10px; padding: 20px;
+        }
+        .ai-summary-image svg { width: 44px; height: 44px; color: #ccc; }
+        .ai-summary-image span { font-size: 12px; color: #999; font-weight: 500; }
+        .ai-summary-image .sighting-upload-btn { margin-top: 4px; }
+        .ai-summary-image.has-image {
+            padding: 0; background: #000;
+            border: 1.5px solid rgba(0,0,0,0.2); border-radius: 12px; overflow: hidden;
+        }
+        .ai-summary-image.has-image img {
+            width: 100%; height: 100%; object-fit: cover;
+        }
+
+        /* Right: AI text */
+        .ai-summary-right {
+            flex: 1; display: flex; flex-direction: column; overflow: hidden;
+        }
+        .ai-thinking-steps {
+            padding: 16px 20px 8px; flex-shrink: 0;
+        }
+        .ai-step {
+            font-size: 11px; color: #999; font-weight: 500; margin-bottom: 6px;
+            display: flex; align-items: center; gap: 6px; opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+        .ai-step.visible { opacity: 1; }
+        .ai-step.done { color: #666; }
+        .ai-step-dot {
+            width: 6px; height: 6px; border-radius: 50%; background: #ccc; flex-shrink: 0;
+        }
+        .ai-step.done .ai-step-dot { background: #66bb6a; }
+        .ai-step.active .ai-step-dot { background: #1e88e5; animation: step-pulse 1s ease-in-out infinite; }
+        @keyframes step-pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+        .ai-summary-body {
+            padding: 12px 20px 20px; overflow-y: auto; flex: 1; min-height: 0;
+        }
+        .ai-summary-body p {
+            color: #222; font-size: 17px; line-height: 1.8; margin: 0;
+        }
+        .ai-typing-cursor {
+            display: inline-block; width: 2px; height: 14px; background: #111;
+            margin-left: 2px; vertical-align: text-bottom;
+            animation: cursor-blink 0.8s step-end infinite;
+        }
+        @keyframes cursor-blink { 0%,100% { opacity: 1; } 50% { opacity: 0; } }
+
+        .ai-summary-footer {
+            padding: 10px 20px 12px; font-size: 10px; color: #aaa;
+            display: flex; align-items: center; gap: 6px; flex-shrink: 0;
+            border-top: 1px solid #f0f0f0;
+        }
+        .ai-summary-footer svg { width: 12px; height: 12px; }
+
+        .ai-chat-input {
+            padding: 12px 16px 16px; display: flex; gap: 8px; flex-shrink: 0;
+            border-top: 1px solid #f0f0f0;
+        }
+        .ai-chat-input input {
+            flex: 1; padding: 12px 16px; border: 1.5px solid #ddd; border-radius: 10px;
+            font-family: inherit; font-size: 13px; color: #111; background: #fafafa;
+            outline: none; transition: border-color 0.15s;
+        }
+        .ai-chat-input input::placeholder { color: #aaa; }
+        .ai-chat-input input:focus { border-color: #111; background: #fff; }
+        .ai-chat-send {
+            width: 42px; height: 42px; border-radius: 10px; background: #111; border: none;
+            color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center;
+            transition: background 0.15s; flex-shrink: 0;
+        }
+        .ai-chat-send:hover { background: #333; }
+        .ai-chat-send svg { width: 18px; height: 18px; }
+
+        /* ── Heatmap Gauge ── */
+        .heatmap-gauge-row {
+            display: flex; align-items: center; margin-bottom: 10px; gap: 12px;
+        }
+        .heatmap-gauge-label {
+            width: 100px; font-size: 12px; font-weight: 600; color: #3c4043; text-align: right; flex-shrink: 0;
+        }
+        .heatmap-gauge-track {
+            flex: 1; height: 16px; border-radius: 8px; background: #f1f3f4; position: relative; overflow: hidden;
+        }
+        .heatmap-gauge-fill {
+            height: 100%; border-radius: 8px; transition: width 0.6s ease;
+            position: relative;
+        }
+        .heatmap-gauge-fill.heat { background: linear-gradient(90deg, #43a047, #f9a825, #ef6c00, #e53935, #b71c1c); }
+        .heatmap-gauge-fill.blue { background: linear-gradient(90deg, #90caf9, #42a5f5, #1e88e5, #1565c0, #0d47a1); }
+        .heatmap-gauge-text {
+            font-size: 11px; color: #9aa0a6; width: 60px; flex-shrink: 0; text-align: left;
+        }
+
+        .close-panel {
+            position: absolute; top: 56px; right: 14px; width: 30px; height: 30px; border-radius: 50%;
+            background: rgba(255,255,255,0.9); border: none; color: #333; font-size: 18px;
+            cursor: pointer; display: flex; align-items: center; justify-content: center;
+            transition: background 0.15s; z-index: 1;
+        }
+        .close-panel:hover { background: #f1f3f4; }
+
+        /* ── Leaflet overrides ── */
+        .leaflet-popup { display: none !important; }
+
+        /* ── Map label (text next to live dots) ── */
+        .map-label {
+            white-space: nowrap; font-family: 'Inter', sans-serif;
+            font-size: 18px; font-weight: 600; padding: 0;
+            background: none; pointer-events: none; line-height: 1.3;
+            text-shadow: 0 0 4px #fff, 0 0 4px #fff, 0 0 8px #fff, 1px 1px 2px rgba(0,0,0,0.1);
+        }
+        .map-label .label-status {
+            font-size: 14px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;
+            display: block;
+        }
+        .map-label .label-status.live { color: #2e7d32; }
+        .map-label .label-status.forecast { color: #1565c0; }
+        .map-label .label-name { color: #202124; display: block; }
+
+        /* ── User marker ── */
+        .user-marker {
+            width: 16px; height: 16px; background: #4285f4; border: 3px solid #fff;
+            border-radius: 50%; box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+            animation: user-pulse 2s ease-in-out infinite;
+        }
+        @keyframes user-pulse {
+            0%,100% { box-shadow: 0 1px 4px rgba(0,0,0,0.3); }
+            50% { box-shadow: 0 0 0 10px rgba(66,133,244,0.15), 0 1px 4px rgba(0,0,0,0.3); }
+        }
+
+        /* ── Creature markers ── */
+        .creature-marker {
+            width: 24px; height: 24px; border-radius: 50%; border: 3px solid #fff;
+            cursor: pointer; transition: transform 0.15s; box-shadow: 0 1px 4px rgba(0,0,0,0.25);
+        }
+        .creature-marker:hover { transform: scale(1.4); }
+        .creature-marker.live { animation: marker-pulse 3s ease-in-out infinite; }
+        @keyframes marker-pulse {
+            0%,100% { box-shadow: 0 1px 4px rgba(0,0,0,0.25); }
+            50% { box-shadow: 0 0 0 10px rgba(0,0,0,0.08), 0 1px 4px rgba(0,0,0,0.25); }
+        }
+        .creature-marker.forecast { border-style: dashed; opacity: 0.85; }
+
+        /* ── Controls ── */
+        .zoom-controls {
+            position: absolute; bottom: 120px; right: 16px; z-index: 1000;
+            display: flex; flex-direction: column; background: #fff; border-radius: 8px;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.12); overflow: hidden;
+            border: 1.5px solid rgba(0,0,0,0.25);
+        }
+        .zoom-btn {
+            width: 40px; height: 40px; display: flex; align-items: center; justify-content: center;
+            background: none; border: none; cursor: pointer; color: #5f6368; font-size: 20px;
+            transition: background 0.15s;
+        }
+        .zoom-btn:hover { background: #f1f3f4; color: #202124; }
+        .zoom-divider { height: 1px; background: #e8eaed; }
+
+        .bottom-right-controls { position: absolute; bottom: 32px; right: 16px; z-index: 1000; display: flex; flex-direction: column; gap: 8px; }
+        .map-control-btn {
+            width: 40px; height: 40px; border-radius: 8px; background: #fff; border: 1.5px solid rgba(0,0,0,0.25);
+            box-shadow: 0 1px 4px rgba(0,0,0,0.12); cursor: pointer; display: flex;
+            align-items: center; justify-content: center; color: #5f6368; transition: background 0.15s;
+        }
+        .map-control-btn:hover { background: #f1f3f4; color: #202124; }
+        .map-control-btn svg { width: 18px; height: 18px; }
+
+        /* ── Notification Badge ── */
+        .notif-badge {
+            position: absolute; top: 4px; right: 4px; width: 16px; height: 16px;
+            background: #c62828; color: #fff; font-size: 10px; font-weight: 700;
+            border-radius: 50%; display: none; align-items: center; justify-content: center;
+            line-height: 1; z-index: 2; animation: badge-pop 0.4s cubic-bezier(0.175,0.885,0.32,1.275);
+        }
+        @keyframes badge-pop { 0% { transform: scale(0); } 100% { transform: scale(1); } }
+
+        /* ── Notification Dropdown ── */
+        .notif-dropdown {
+            position: absolute; top: 160px; left: 68px;
+            background: #fff; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.18);
+            border: 1.5px solid rgba(0,0,0,0.25); width: 320px; z-index: 1002;
+            opacity: 0; visibility: hidden; transform: translateX(-8px);
+            transition: all 0.25s ease;
+        }
+        .notif-dropdown.open { opacity: 1; visibility: visible; transform: translateX(0); }
+        .notif-dropdown-header {
+            padding: 12px 16px 8px; font-size: 13px; font-weight: 700; color: #202124;
+            border-bottom: 1px solid #e8eaed; display: flex; align-items: center; gap: 6px;
+        }
+        .notif-dropdown-header svg { width: 16px; height: 16px; color: #c62828; }
+        .notif-item {
+            display: flex; gap: 12px; padding: 12px 16px; cursor: pointer;
+            transition: background 0.15s; align-items: flex-start;
+        }
+        .notif-item:hover { background: #f1f3f4; }
+        .notif-item:last-child { border-radius: 0 0 12px 12px; }
+        .notif-dot {
+            width: 36px; height: 36px; border-radius: 50%; background: #fce4ec;
+            display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+            font-size: 18px;
+        }
+        .notif-content { flex: 1; min-width: 0; }
+        .notif-title { font-size: 12.5px; font-weight: 600; color: #202124; margin-bottom: 2px; }
+        .notif-subtitle { font-size: 11px; color: #5f6368; line-height: 1.4; }
+        .notif-time { font-size: 10px; color: #c62828; font-weight: 600; margin-top: 3px; }
+        .notif-new-dot { width: 8px; height: 8px; border-radius: 50%; background: #c62828; flex-shrink: 0; margin-top: 6px; }
+
+        /* ── Report Creature Modal ── */
+        .report-backdrop {
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 2500;
+            background: rgba(0,0,0,0.45); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+            opacity: 0; visibility: hidden; transition: all 0.35s cubic-bezier(0.4,0,0.2,1);
+            display: flex; align-items: center; justify-content: center;
+        }
+        .report-backdrop.open { opacity: 1; visibility: visible; }
+
+        .report-modal {
+            width: 580px; max-width: 94vw; max-height: 92vh;
+            background: #fff; border-radius: 20px; overflow: hidden;
+            box-shadow: 0 24px 80px rgba(0,0,0,0.35), 0 0 0 1px rgba(255,255,255,0.08) inset;
+            transform: scale(0.92) translateY(24px); transition: transform 0.4s cubic-bezier(0.16,1,0.3,1);
+            display: flex; flex-direction: column;
+        }
+        .report-backdrop.open .report-modal { transform: scale(1) translateY(0); }
+
+        .report-header {
+            background: linear-gradient(135deg, #1a1a1a 0%, #2d2d2d 100%);
+            padding: 20px 24px; display: flex; align-items: center; gap: 14px; flex-shrink: 0;
+            position: relative; overflow: hidden;
+        }
+        .report-header::after {
+            content: ''; position: absolute; top: -50%; right: -20%; width: 180px; height: 180px;
+            background: radial-gradient(circle, rgba(198,40,40,0.15) 0%, transparent 70%);
+            border-radius: 50%; pointer-events: none;
+        }
+        .report-header-icon {
+            width: 40px; height: 40px; border-radius: 12px;
+            background: rgba(198,40,40,0.15); border: 1px solid rgba(198,40,40,0.25);
+            display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+        }
+        .report-header-icon svg { width: 20px; height: 20px; color: #ef5350; }
+        .report-header-text { flex: 1; }
+        .report-header-title { color: #fff; font-size: 16px; font-weight: 700; letter-spacing: 0.2px; }
+        .report-header-sub { color: rgba(255,255,255,0.5); font-size: 11.5px; font-weight: 500; margin-top: 2px; }
+        .report-close {
+            width: 32px; height: 32px; border-radius: 50%; background: rgba(255,255,255,0.08);
+            border: 1px solid rgba(255,255,255,0.1); color: rgba(255,255,255,0.6);
+            font-size: 18px; cursor: pointer; display: flex; align-items: center;
+            justify-content: center; transition: all 0.15s; z-index: 1;
+        }
+        .report-close:hover { background: rgba(255,255,255,0.15); color: #fff; }
+
+        .report-body {
+            padding: 24px; overflow-y: auto; flex: 1; min-height: 0;
+            display: flex; flex-direction: column; gap: 20px;
+        }
+        .report-body::-webkit-scrollbar { width: 6px; }
+        .report-body::-webkit-scrollbar-thumb { background: #ddd; border-radius: 3px; }
+
+        .report-field { display: flex; flex-direction: column; gap: 7px; }
+        .report-label {
+            font-size: 11.5px; font-weight: 600; color: #6b7280;
+            text-transform: uppercase; letter-spacing: 0.6px;
+        }
+        .report-label .required {
+            color: #c62828; margin-left: 2px;
+        }
+        .report-input, .report-select, .report-textarea {
+            width: 100%; padding: 12px 14px; border: 1.5px solid #e5e7eb;
+            border-radius: 12px; font-family: inherit; font-size: 14px; color: #111;
+            background: #fafafa; outline: none; transition: all 0.2s;
+        }
+        .report-input:focus, .report-select:focus, .report-textarea:focus {
+            border-color: #c62828; background: #fff;
+            box-shadow: 0 0 0 3px rgba(198,40,40,0.08);
+        }
+        .report-input::placeholder, .report-textarea::placeholder { color: #b0b0b0; }
+        .report-select { appearance: none; cursor: pointer;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23999' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 4l4 4 4-4'/%3E%3C/svg%3E");
+            background-repeat: no-repeat; background-position: right 14px center; padding-right: 36px;
+        }
+        .report-textarea { min-height: 80px; resize: vertical; line-height: 1.6; }
+
+        .report-row { display: flex; gap: 14px; }
+        .report-row .report-field { flex: 1; }
+
+        /* ── Photo Upload Zone ── */
+        .report-upload-zone {
+            border: 2px dashed #ddd; border-radius: 14px; padding: 28px 20px;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            gap: 10px; cursor: pointer; transition: all 0.25s; background: #fafafa;
+            position: relative; min-height: 140px;
+        }
+        .report-upload-zone:hover { border-color: #c62828; background: #fef7f7; }
+        .report-upload-zone.dragover { border-color: #c62828; background: #fef2f2; transform: scale(1.01); }
+        .report-upload-zone.has-file { border-style: solid; border-color: #e8e8e8; padding: 10px; background: #f5f5f5; }
+        .report-upload-icon {
+            width: 48px; height: 48px; border-radius: 14px;
+            background: linear-gradient(135deg, #fce4ec, #fff);
+            display: flex; align-items: center; justify-content: center;
+            box-shadow: 0 2px 8px rgba(198,40,40,0.08);
+        }
+        .report-upload-icon svg { width: 22px; height: 22px; color: #c62828; }
+        .report-upload-text { font-size: 13.5px; font-weight: 600; color: #333; text-align: center; }
+        .report-upload-hint { font-size: 11px; color: #999; text-align: center; }
+        .report-upload-input { display: none; }
+
+        .report-upload-preview {
+            width: 100%; border-radius: 10px; overflow: hidden;
+            position: relative; display: none;
+        }
+        .report-upload-preview img {
+            width: 100%; height: 180px; object-fit: cover; display: block; border-radius: 10px;
+        }
+        .report-upload-preview-info {
+            position: absolute; bottom: 0; left: 0; right: 0;
+            padding: 8px 12px; background: linear-gradient(transparent, rgba(0,0,0,0.7));
+            display: flex; align-items: center; gap: 8px;
+        }
+        .report-upload-preview-name { font-size: 11px; color: #fff; font-weight: 500; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .report-upload-remove {
+            width: 26px; height: 26px; border-radius: 50%;
+            background: rgba(255,255,255,0.2); backdrop-filter: blur(4px);
+            border: none; color: #fff; font-size: 14px; cursor: pointer;
+            display: flex; align-items: center; justify-content: center; transition: background 0.15s;
+        }
+        .report-upload-remove:hover { background: rgba(198,40,40,0.7); }
+
+        .report-upload-placeholder { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+
+        /* ── Location Pill ── */
+        .report-location-pill {
+            display: flex; align-items: center; gap: 10px;
+            padding: 14px 18px; background: #f5f5f5; border: 1px solid #e0e0e0;
+            border-radius: 12px; font-size: 14.5px; color: #777; font-weight: 500;
+            font-style: italic; line-height: 1.4;
+        }
+        .report-location-pill svg { width: 18px; height: 18px; color: #999; flex-shrink: 0; }
+        .report-location-pill .coords { color: #999; font-weight: 500; font-family: monospace; font-size: 13.5px; margin-left: auto; font-style: normal; }
+
+        /* ── Submit Button ── */
+        .report-footer {
+            padding: 16px 24px 20px; flex-shrink: 0;
+            border-top: 1px solid #f0f0f0;
+        }
+        .report-submit {
+            width: 100%; padding: 14px 20px; border: none; border-radius: 14px;
+            font-family: inherit; font-size: 14.5px; font-weight: 700; cursor: pointer;
+            display: flex; align-items: center; justify-content: center; gap: 10px;
+            background: linear-gradient(135deg, #c62828 0%, #e53935 100%);
+            color: #fff; letter-spacing: 0.3px;
+            transition: all 0.25s cubic-bezier(0.4,0,0.2,1);
+            box-shadow: 0 4px 16px rgba(198,40,40,0.25);
+        }
+        .report-submit:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 8px 28px rgba(198,40,40,0.35);
+        }
+        .report-submit:active { transform: translateY(0); box-shadow: 0 2px 8px rgba(198,40,40,0.2); }
+        .report-submit svg { width: 18px; height: 18px; }
+
+        .report-submit.success {
+            background: linear-gradient(135deg, #2e7d32 0%, #43a047 100%);
+            box-shadow: 0 4px 16px rgba(46,125,50,0.25);
+            pointer-events: none;
+        }
+
+        /* ── Threat level chips ── */
+        .report-threat-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+        .report-threat-chip {
+            padding: 8px 16px; border-radius: 10px; font-size: 12.5px; font-weight: 600;
+            border: 1.5px solid #e5e7eb; background: #fff; cursor: pointer;
+            transition: all 0.2s; color: #666;
+        }
+        .report-threat-chip:hover { border-color: #ccc; background: #fafafa; }
+        .report-threat-chip.selected { color: #fff; border-color: transparent; }
+        .report-threat-chip[data-level="low"].selected { background: #43a047; }
+        .report-threat-chip[data-level="moderate"].selected { background: #f9a825; color: #333; }
+        .report-threat-chip[data-level="high"].selected { background: #ef6c00; }
+        .report-threat-chip[data-level="severe"].selected { background: #e53935; }
+        .report-threat-chip[data-level="extreme"].selected { background: #b71c1c; }
+
+    </style>
+</head>
+<body>
+<div class="aspect-wrapper" id="aspectWrapper">
+    <!-- ── Side Nav ── -->
+    <div class="side-nav">
+        <button class="side-nav-btn" title="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button>
+        <div class="side-nav-divider"></div>
+        <button class="side-nav-btn" id="alertsBtn" title="Alerts" style="position:relative;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+            <span class="notif-badge" id="notifBadge">1</span>
+        </button>
+        <button class="side-nav-btn" title="Saved Zones"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg></button>
+        <button class="side-nav-btn" id="reportSightingBtn" title="Report Sighting"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg></button>
+        <div class="side-nav-divider"></div>
+        <button class="side-nav-btn" title="Layers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg></button>
+        <button class="side-nav-btn" title="Heatmap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2z"/><circle cx="12" cy="12" r="4" fill="currentColor" opacity="0.3"/></svg></button>
+        <div class="side-nav-divider"></div>
+        <button class="side-nav-btn" id="settingsBtn" title="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+    </div>
+
+    <!-- ── Top Bar ── -->
+    <div class="top-bar">
+        <div class="search-row">
+            <img src="logo.png" alt="RaptorAI" class="search-logo" />
+            <div class="search-bar">
+                <input type="text" placeholder="Search RaptorAI" id="searchInput" />
+                <div class="search-icons">
+                    <button class="search-icon-btn" title="Voice search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg></button>
+                    <button class="search-icon-btn" title="Search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></button>
+                </div>
+            </div>
+            <button class="profile-btn"><span>H</span></button>
+        </div>
+        <div class="filter-row" style="position: relative;">
+            <div class="filter-chip active" data-filter="all">All Species</div>
+            <div class="filter-chip" data-filter="theropod"><span class="chip-dot theropod"></span>Theropods</div>
+            <div class="filter-chip" data-filter="pterosaur"><span class="chip-dot pterosaur"></span>Pterosaurs</div>
+            <div class="filter-chip" data-filter="marine"><span class="chip-dot marine"></span>Marine</div>
+            <div class="filter-chip" data-filter="herbivore"><span class="chip-dot herbivore"></span>Herbivores</div>
+            <div class="filter-chip" data-filter="mammal"><span class="chip-dot mammal"></span>Mammals</div>
+            <button class="filter-add-btn" id="filterAddBtn" title="More filters">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            </button>
+            <div class="filter-dropdown" id="filterDropdown">
+                <div class="filter-dropdown-header">Quick Filters</div>
+                <div class="filter-dropdown-item" data-filter="theropod"><span class="dropdown-dot" style="background:#c62828"></span>Theropods<span class="dropdown-check">&#10003;</span></div>
+                <div class="filter-dropdown-item" data-filter="pterosaur"><span class="dropdown-dot" style="background:#e65100"></span>Pterosaurs<span class="dropdown-check">&#10003;</span></div>
+                <div class="filter-dropdown-item" data-filter="marine"><span class="dropdown-dot" style="background:#1565c0"></span>Marine<span class="dropdown-check">&#10003;</span></div>
+                <div class="filter-dropdown-item" data-filter="herbivore"><span class="dropdown-dot" style="background:#f9a825"></span>Herbivores<span class="dropdown-check">&#10003;</span></div>
+                <div class="filter-dropdown-item" data-filter="mammal"><span class="dropdown-dot" style="background:#6a1b9a"></span>Mammals<span class="dropdown-check">&#10003;</span></div>
+                <div class="filter-dropdown-header">Tracking Mode</div>
+                <div class="filter-dropdown-item" data-tracking="live"><span class="dropdown-dot" style="background:#2e7d32"></span>Live Only<span class="dropdown-check">&#10003;</span></div>
+                <div class="filter-dropdown-item" data-tracking="forecast"><span class="dropdown-dot" style="background:#1565c0"></span>Forecasts Only<span class="dropdown-check">&#10003;</span></div>
+                <div class="filter-dropdown-header">Threat Level</div>
+                <div class="filter-dropdown-item" data-threat="extreme"><span class="dropdown-dot" style="background:#b71c1c"></span>Extreme Only<span class="dropdown-check">&#10003;</span></div>
+                <div class="filter-dropdown-item" data-threat="high"><span class="dropdown-dot" style="background:#e65100"></span>High &amp; Above<span class="dropdown-check">&#10003;</span></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notification Dropdown (outside side-nav to avoid overflow:hidden clipping) -->
+    <div class="notif-dropdown" id="notifDropdown">
+        <div class="notif-dropdown-header">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+            New Alert
+        </div>
+        <div class="notif-item" id="pachyNotif">
+            <div class="notif-dot">⚠️</div>
+            <div class="notif-content">
+                <div class="notif-title">LIVE — Pachyrhinosaurus Emergence</div>
+                <div class="notif-subtitle">Traffic obstruction near Glen Park. Do NOT approach.</div>
+                <div class="notif-time">Just now · Tap to track</div>
+            </div>
+            <div class="notif-new-dot"></div>
+        </div>
+    </div>
+
+    <div id="map"></div>
+
+    <!-- ── Creature Panel ── -->
+    <div class="creature-panel" id="creaturePanel">
+        <button class="close-panel" id="closePanel">&times;</button>
+        <div id="panelAlertBar" class="panel-alert-bar live">
+            <span class="panel-alert-bar-dot"></span>
+            <span id="panelAlertText"></span>
+        </div>
+        <div class="creature-panel-header">
+            <div class="creature-info">
+                <div class="creature-name" id="creatureName"></div>
+                <div class="creature-species" id="creatureSpecies"></div>
+            </div>
+            <div class="creature-tags" id="creatureTags"></div>
+        </div>
+        <div class="creature-panel-body">
+            <div class="panel-time" id="panelTime"></div>
+            <div class="sighting-image-box" id="sightingImageBox">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                <span>No sighting images available</span>
+                <button class="sighting-upload-btn">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                    Upload sighting
+                </button>
+            </div>
+            <div class="panel-desc" id="creatureDesc"></div>
+            <div id="gaugeCharts"></div>
+            <div class="panel-source" id="panelSource"></div>
+            <button class="ai-summary-btn" id="aiSummaryBtn" style="display:none;">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2z"/><path d="M8 12h8"/><path d="M12 8v8"/></svg>
+                <span>AI Summary</span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" style="margin-left:auto;width:14px;height:14px;"><polyline points="9 18 15 12 9 6"/></svg>
+            </button>
+        </div>
+    </div>
+
+    <!-- ── AI Summary Modal (full screen with blur) ── -->
+    <div class="ai-summary-backdrop" id="aiSummaryBackdrop">
+        <div class="ai-summary-modal">
+            <div class="ai-summary-header">
+                <span class="ai-summary-header-title">RaptorAI Summary</span>
+                <button class="ai-summary-close" id="aiSummaryClose">&times;</button>
+            </div>
+            <div class="ai-summary-content">
+                <div class="ai-summary-left">
+                    <div class="ai-summary-image" id="aiSummaryImage">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                        <span>No verified image on file</span>
+                        <button class="sighting-upload-btn">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                            Submit sighting photo
+                        </button>
+                    </div>
+                </div>
+                <div class="ai-summary-right">
+                    <div class="ai-thinking-steps" id="aiThinkingSteps">
+                        <div class="ai-step" id="aiStep1"><span class="ai-step-dot"></span>Retrieving creature profile...</div>
+                        <div class="ai-step" id="aiStep2"><span class="ai-step-dot"></span>Analyzing tracking telemetry...</div>
+                        <div class="ai-step" id="aiStep3"><span class="ai-step-dot"></span>Cross-referencing sighting reports...</div>
+                        <div class="ai-step" id="aiStep4"><span class="ai-step-dot"></span>Generating threat summary...</div>
+                    </div>
+                    <div class="ai-summary-body">
+                        <p id="aiSummaryText"></p>
+                    </div>
+                    <div class="ai-summary-footer">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+                        Generated by RaptorAI 1.0 — may contain predictive uncertainty
+                    </div>
+                    <div class="ai-chat-input">
+                        <input type="text" placeholder="Ask RaptorAI a follow-up question..." />
+                        <button class="ai-chat-send">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ── Report Creature Modal ── -->
+    <div class="report-backdrop" id="reportBackdrop">
+        <div class="report-modal">
+            <div class="report-header">
+                <div class="report-header-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4"/><path d="M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636-2.871L13.637 3.591a1.914 1.914 0 0 0-3.274 0z"/><path d="M12 17h.01"/></svg>
+                </div>
+                <div class="report-header-text">
+                    <div class="report-header-title">Report a Creature</div>
+                    <div class="report-header-sub">Submit a new sighting to RaptorAI</div>
+                </div>
+                <button class="report-close" id="reportClose">&times;</button>
+            </div>
+            <div class="report-body">
+                <!-- Species -->
+                <div class="report-field">
+                    <label class="report-label">Species <span class="required">*</span></label>
+                    <input type="text" class="report-input" id="reportSpecies" placeholder="e.g. Velociraptor, Unknown theropod...">
+                </div>
+
+                <!-- Photo Upload -->
+                <div class="report-field">
+                    <label class="report-label">Photo Evidence <span style="font-weight:400; text-transform:none; letter-spacing:0; color:#aaa;">(optional)</span></label>
+                    <div class="report-upload-zone" id="reportUploadZone">
+                        <input type="file" class="report-upload-input" id="reportFileInput" accept="image/*">
+                        <div class="report-upload-placeholder" id="reportUploadPlaceholder">
+                            <div class="report-upload-icon">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                            </div>
+                            <span class="report-upload-text">Click to upload or drag & drop</span>
+                            <span class="report-upload-hint">JPG, PNG or WEBP &bull; Max 10MB</span>
+                        </div>
+                        <div class="report-upload-preview" id="reportUploadPreview">
+                            <img id="reportPreviewImg" src="" alt="Preview">
+                            <div class="report-upload-preview-info">
+                                <span class="report-upload-preview-name" id="reportFileName"></span>
+                                <button class="report-upload-remove" id="reportRemoveFile" title="Remove">&times;</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Threat Level -->
+                <div class="report-field">
+                    <label class="report-label">Perceived Threat Level</label>
+                    <div class="report-threat-chips" id="reportThreatChips">
+                        <div class="report-threat-chip" data-level="low">Low</div>
+                        <div class="report-threat-chip" data-level="moderate">Moderate</div>
+                        <div class="report-threat-chip" data-level="high">High</div>
+                        <div class="report-threat-chip" data-level="severe">Severe</div>
+                        <div class="report-threat-chip" data-level="extreme">Extreme</div>
+                    </div>
+                </div>
+
+                <!-- Location -->
+                <div class="report-field">
+                    <label class="report-label">Sighting Location</label>
+                    <div class="report-location-pill" id="reportLocationPill">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                        <span>Your location has already been recorded</span>
+                        <span class="coords" id="reportCoords">—</span>
+                    </div>
+                </div>
+
+                <!-- Notes -->
+                <div class="report-field">
+                    <label class="report-label">Additional Notes</label>
+                    <textarea class="report-textarea" id="reportNotes" placeholder="Describe behavior, direction of travel, number of creatures spotted..."></textarea>
+                </div>
+            </div>
+            <div class="report-footer">
+                <button class="report-submit" id="reportSubmit">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                    Submit Sighting Report
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ── Controls ── -->
+    <div class="zoom-controls">
+        <button class="zoom-btn" id="zoomIn" title="Zoom in">+</button>
+        <div class="zoom-divider"></div>
+        <button class="zoom-btn" id="zoomOut" title="Zoom out">&minus;</button>
+    </div>
+    <div class="bottom-right-controls">
+        <button class="fullscreen-btn" id="fullscreenBtn" title="Toggle fullscreen">
+            <svg id="fsEnterIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+            <svg id="fsExitIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none;"><path d="M4 14h6v6"/><path d="M20 10h-6V4"/><path d="M14 10l7-7"/><path d="M3 21l7-7"/></svg>
+        </button>
+        <button class="map-control-btn" id="locateBtn" title="Your location">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3"/><path d="M12 19v3"/><path d="M2 12h3"/><path d="M19 12h3"/></svg>
+        </button>
+    </div>
+
+</div><!-- end .aspect-wrapper -->
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        const CENTER = [37.7749, -122.4194];
+        const DEFAULT_ZOOM = 13;
+
+        // ── Threat color (yellow→red spectrum, marine=blue) ──
+        function getThreatColor(c) {
+            if (c.type === 'marine') return '#1565c0';
+            if (c.type === 'mammal') return '#6a1b9a';
+            return { 'Low':'#f9a825','Moderate':'#f57f17','High':'#ef6c00','Severe':'#e53935','Extreme':'#b71c1c' }[c.threat] || '#f9a825';
+        }
+
+        // ── Build gauge HTML ──
+        function buildConfidenceGauge(pct) {
+            return `<div class="gauge-row-item">
+                <div class="gauge-label">Confidence:</div>
+                <div class="gauge-bar-track">
+                    <div class="gauge-bar-fill blue" style="width:${pct}%"></div>
+                </div>
+                <div class="gauge-value">${pct}%</div>
+            </div>`;
+        }
+        function buildDangerGauge(val) {
+            const colors = ['#66bb6a','#9ccc65','#c6d84a','#f9a825','#f57f17','#ef6c00','#e65100','#e53935','#c62828','#b71c1c'];
+            let blocks = '';
+            for (let i = 0; i < 10; i++) {
+                blocks += `<div class="danger-block" style="background:${i < val ? colors[i] : '#e8eaed'}"></div>`;
+            }
+            return `<div class="gauge-row-item">
+                <div class="gauge-label">Threat level:</div>
+                <div class="danger-blocks">${blocks}</div>
+                <div class="gauge-value">${val}/10</div>
+            </div>`;
+        }
+        function buildSoonText(timeStr) {
+            return `<div class="gauge-row-item">
+                <div class="gauge-label">Time to impact:</div>
+                <div class="gauge-value" style="width:auto;font-size:15px;">${timeStr}</div>
+            </div>`;
+        }
+
+        // ── Helper: generate irregular polygon from center ──
+        function irregularPolygon(lat, lng, radiusMeters, points) {
+            const coords = [];
+            const R = 6371000;
+            for (let i = 0; i < points; i++) {
+                const angle = (2 * Math.PI * i) / points;
+                // Vary radius 60-110% for organic shape
+                const r = radiusMeters * (0.6 + Math.random() * 0.5);
+                const dLat = (r * Math.cos(angle)) / R * (180 / Math.PI);
+                const dLng = (r * Math.sin(angle)) / (R * Math.cos(lat * Math.PI / 180)) * (180 / Math.PI);
+                coords.push([lat + dLat, lng + dLng]);
+            }
+            coords.push(coords[0]); // close
+            return coords;
+        }
+
+        // ── Creature Data ──
+        const creatures = [
+            {
+                id: 1, name: "Utahraptor", species: "Utahraptor ostrommaysi",
+                type: "theropod", threat: "Extreme", tracking: "live",
+                lat: 37.7710, lng: -122.4570, radius: 600,
+                emoji: "\u{1F99E}",
+                desc: "Pack of 3 confirmed in Golden Gate Park near the bison paddock. Highly aggressive — maintaining pursuit behavior. Do NOT approach on foot or by vehicle.",
+                time: "Alert active | Last ping: 12 min ago",
+                source: "raptorAI.gov/alerts/SF-2026-0847",
+                gauges: { confident: 94, dangerous: 9, soon: "Active now" },
+                stats: { speed: "40 mph", weight: "1,100 lb", sightings: "3" }
+            },
+            {
+                id: 2, name: "Pteranodon", species: "Pteranodon longiceps",
+                type: "pterosaur", threat: "High", tracking: "forecast",
+                lat: 37.7849, lng: -122.4094, radius: 2200,
+                emoji: "\u{1F985}",
+                desc: "WARNING: Pteranodon approaching Financial District airspace. Wingspan ~7m. Unpredictable dive patterns. Do NOT approach. Avoid open areas.",
+                time: "Forecast window: next 2-4 hours | Issued 45 min ago",
+                source: "raptorAI.gov/forecast/SF-PTR-2026-0291",
+                gauges: { confident: 78, dangerous: 7, soon: "~2 hours" },
+                migration: [[37.81,-122.48],[37.80,-122.45],[37.795,-122.43],[37.785,-122.41],[37.78,-122.39]]
+            },
+            {
+                id: 3, name: "Pacific Mastodon", species: "Mammut pacificus",
+                type: "mammal", threat: "Severe", tracking: "live",
+                lat: 37.7599, lng: -122.4148, radius: 500,
+                emoji: "\u{1F9A3}",
+                desc: "WARNING: Adult mastodon active in the Mission District between Dolores Park and 24th St. Estimated 10 tons. Do NOT approach. Residents shelter in place.",
+                time: "Alert active | Last ping: 28 sec ago",
+                source: "raptorAI.gov/alerts/SF-2026-0851",
+                gauges: { confident: 92, dangerous: 7, soon: "Active now" },
+                stats: { speed: "8 mph", weight: "20,000 lb", sightings: "1" }
+            },
+            {
+                id: 4, name: "Pterygotus", species: "Pterygotus anglicus",
+                type: "marine", threat: "Extreme", tracking: "forecast",
+                lat: 37.8099, lng: -122.4783, radius: 2800,
+                emoji: "\u{1F982}",
+                desc: "Sonar forecast: 2.3m sea scorpion detected approaching the Bay via Golden Gate. Chelicerae capable of severing limbs. Based on tagged migration data from Pacific tracking buoys. All ferry service SUSPENDED.",
+                time: "Forecast window: next 3-6 hours | Issued 1 hr ago",
+                source: "raptorAI.gov/forecast/SF-MRN-2026-0044",
+                gauges: { confident: 72, dangerous: 9, soon: "~4 hours" },
+                migration: [[37.78,-122.56],[37.79,-122.53],[37.80,-122.50],[37.81,-122.48],[37.815,-122.46]]
+            },
+            {
+                id: 6, name: "Pelagornis", species: "Pelagornis sandersi",
+                type: "pterosaur", threat: "Low", tracking: "forecast",
+                lat: 37.7955, lng: -122.3936, radius: 1800,
+                emoji: "\u{1F9A2}",
+                desc: "Largest flying bird ever recorded — 7.4m wingspan. Predicted to roost on Ferry Building at dusk based on seasonal pattern data. Pseudo-toothed beak can injure. Low individual threat but nesting behavior may cause property damage.",
+                time: "Forecast window: next 4-8 hours | Issued 2 hrs ago",
+                source: "raptorAI.gov/forecast/SF-PTR-2026-0292",
+                gauges: { confident: 61, dangerous: 2, soon: "~6 hours" },
+                migration: [[37.82,-122.37],[37.81,-122.38],[37.805,-122.385],[37.80,-122.39],[37.795,-122.393]]
+            },
+            {
+                id: 7, name: "Elasmosaurus", species: "Elasmosaurus platyurus",
+                type: "marine", threat: "High", tracking: "forecast",
+                lat: 37.8080, lng: -122.4178, radius: 2000,
+                emoji: "\u{1F995}",
+                image: "elasmosaurus.png", imagePosition: "75% center",
+                desc: "WARNING: Long-necked plesiosaur approaching Fisherman's Wharf. Neck extends 20+ ft above waterline, posing a serious hazard to small watercraft and pier structures. All wharf-side activity should cease immediately.",
+                time: "Forecast window: next 2 days | Issued 30 min ago",
+                source: "raptorAI.gov/forecast/SF-MRN-2026-0051",
+                gauges: { confident: 87, dangerous: 7, soon: "~2 days" },
+                migration: [[37.8063,-122.4177],[37.8100,-122.4210],[37.8190,-122.4300],[37.8270,-122.4420],[37.8370,-122.4580],[37.8480,-122.4720],[37.8590,-122.4816]],
+                aiSummary: "An Elasmosaurus platyurus was spotted approximately 6 hours ago in the shallow waters off Sausalito. The animal is roughly 14 meters long with a neck extending about 7 meters above the waterline. Elasmosaurus is a marine plesiosaur, not a dinosaur. They typically feed on smaller marine life such as fish and squid, but are known to become aggressive and attack humans when they feel their territory is threatened. This one is believed to have been driven into the Bay by shifting ocean temperatures affecting fish populations further offshore. It is currently moving south toward Fisherman's Wharf. RaptorAI models give an 87% confidence it will reach the wharf area within 2 days. Residents and visitors should stay away from the waterfront between Fort Mason and Pier 39. Do not enter the water. Do not approach the shoreline. All ferry service has been suspended and watercraft have been ordered to shore. Coast Guard and wildlife response teams have been dispatched and are actively monitoring the situation."
+            },
+            {
+                id: 8, name: "Pachyrhinosaurus", species: "Pachyrhinosaurus canadensis",
+                type: "herbivore", threat: "Severe", tracking: "live",
+                lat: 37.7320, lng: -122.4340, radius: 550,
+                emoji: "",
+                image: "pachyrhinosaurus.png", imagePosition: "40% center",
+                desc: "WARNING: Traffic obstruction near Glen Park. Do NOT approach. Evacuate within 3-block radius.",
+                time: "Alert active | Last ping: 8 sec ago",
+                source: "raptorAI.gov/alerts/SF-2026-0863",
+                gauges: { confident: 95, dangerous: 6, soon: "Active now" },
+                stats: { speed: "18 mph", weight: "8,800 lb", sightings: "1" },
+                _hidden: true,
+                aiSummary: "A Pachyrhinosaurus was first detected near McLaren Park approximately 90 minutes ago and has been moving northwest through Glen Park. Unlike most ceratopsians, Pachyrhinosaurus lacks true horns and instead has a massive flattened bone boss on its skull. RaptorAI behavioral models predict it will continue northwest toward Twin Peaks, where the open terrain may calm it. Its current path takes it through residential blocks on Chenery and Diamond Streets. Tranquilizer teams from UC Davis have been dispatched but ETA is 45 minutes. Residents within a 3-block radius are advised to shelter in place on upper floors."
+            },
+            {
+                id: 9, name: "Arambourgiania", species: "Arambourgiania philadelphiae",
+                type: "pterosaur", threat: "High", tracking: "live",
+                lat: 37.8024, lng: -122.4058, radius: 350,
+                emoji: "\u{1F985}",
+                desc: "Giant azhdarchid perched atop Coit Tower. Wingspan ~12m, currently idle and roosting. Appears to be resting after a long flight. Area cordoned off — do NOT approach Telegraph Hill. Keep drones grounded.",
+                time: "Alert active | Last ping: 10 sec ago",
+                source: "raptorAI.gov/alerts/SF-2026-0871",
+                gauges: { confident: 92, dangerous: 6, soon: "Active now" },
+                stats: { speed: "0 mph", weight: "550 lb", sightings: "3" }
+            },
+            {
+                id: 10, name: "Smilodon", species: "Smilodon fatalis",
+                type: "mammal", threat: "Extreme", tracking: "live",
+                lat: 37.7480, lng: -122.4205, radius: 400,
+                emoji: "\u{1F405}",
+                desc: "WARNING: Saber-toothed cat spotted near Noe Valley. Ambush predator with 7-inch canines. Do NOT approach. Stay indoors and keep all pets inside.",
+                time: "Alert active | Last ping: 45 sec ago",
+                source: "raptorAI.gov/alerts/SF-2026-0879",
+                gauges: { confident: 91, dangerous: 9, soon: "Active now" },
+                stats: { speed: "35 mph", weight: "880 lb", sightings: "1" }
+            },
+            {
+                id: 11, name: "Dire Wolf", species: "Aenocyon dirus",
+                type: "mammal", threat: "Severe", tracking: "live",
+                lat: 37.7920, lng: -122.4070, radius: 350,
+                emoji: "\u{1F43A}",
+                desc: "WARNING: Pack of dire wolves active near Chinatown. Larger and more aggressive than modern wolves. Do NOT approach. Avoid alleys and narrow streets.",
+                time: "Alert active | Last ping: 15 sec ago",
+                source: "raptorAI.gov/alerts/SF-2026-0882",
+                gauges: { confident: 88, dangerous: 8, soon: "Active now" },
+                stats: { speed: "40 mph", weight: "150 lb", sightings: "4" }
+            },
+            {
+                id: 12, name: "Teratornis", species: "Teratornis merriami",
+                type: "pterosaur", threat: "Moderate", tracking: "forecast",
+                lat: 37.7550, lng: -122.4480, radius: 1600,
+                emoji: "\u{1F985}",
+                desc: "WARNING: Giant predatory bird approaching Twin Peaks area. Wingspan ~3.8m. May dive at small animals or food sources. Stay under cover outdoors.",
+                time: "Forecast window: next 4-6 hours | Issued 1 hr ago",
+                source: "raptorAI.gov/forecast/SF-PTR-2026-0301",
+                gauges: { confident: 65, dangerous: 4, soon: "~5 hours" },
+                migration: [[37.73,-122.47],[37.74,-122.46],[37.75,-122.45],[37.755,-122.448],[37.76,-122.44]]
+            },
+            {
+                id: 13, name: "Megalonyx", species: "Megalonyx jeffersonii",
+                type: "herbivore", threat: "High", tracking: "forecast",
+                lat: 37.7650, lng: -122.4850, radius: 1200,
+                emoji: "\u{1F9A5}",
+                desc: "WARNING: Giant ground sloth predicted to enter Outer Sunset. Approximately 3 meters tall and 1 ton. Slow-moving but powerful claws can cause serious injury. Maintain safe distance.",
+                time: "Forecast window: next 6-12 hours | Issued 2 hrs ago",
+                source: "raptorAI.gov/forecast/SF-HRB-2026-0088",
+                gauges: { confident: 70, dangerous: 5, soon: "~8 hours" },
+                migration: [[37.75,-122.51],[37.755,-122.50],[37.76,-122.49],[37.763,-122.487],[37.765,-122.485]]
+            },
+            // ── Californian Prehistoric Creature Forecasts ──
+            {
+                id: 14, name: "Columbian Mammoth", species: "Mammuthus columbi",
+                type: "mammal", threat: "Severe", tracking: "forecast",
+                lat: 37.7990, lng: -122.4650, radius: 2200,
+                emoji: "\u{1F9A3}",
+                desc: "WARNING: Columbian mammoth predicted to enter the Presidio from the west. Estimated 12 tons, tusks over 4 meters. Behavioral models suggest it is following freshwater runoff channels inland. All trails in the Presidio closed. Golden Gate Bridge pedestrian access SUSPENDED.",
+                time: "Forecast window: next 3-5 hours | Issued 40 min ago",
+                source: "raptorAI.gov/forecast/SF-MAM-2026-0112",
+                gauges: { confident: 81, dangerous: 7, soon: "~3 hours" },
+                migration: [[37.79,-122.50],[37.793,-122.49],[37.796,-122.48],[37.798,-122.47],[37.799,-122.465]]
+            },
+            {
+                id: 15, name: "Short-faced Bear", species: "Arctodus simus",
+                type: "mammal", threat: "Extreme", tracking: "forecast",
+                lat: 37.7280, lng: -122.4100, radius: 1800,
+                emoji: "\u{1F43B}",
+                desc: "WARNING: Giant short-faced bear predicted to emerge near Balboa Park. Standing 1.8m at shoulder — fastest bear species ever recorded, capable of 45 mph sprints. Hypercarnivore. All outdoor activity in the Excelsior and Outer Mission PROHIBITED. Shelter in place immediately.",
+                time: "Forecast window: next 1-3 hours | Issued 25 min ago",
+                source: "raptorAI.gov/forecast/SF-MAM-2026-0119",
+                gauges: { confident: 74, dangerous: 10, soon: "~90 min" },
+                migration: [[37.71,-122.43],[37.715,-122.42],[37.72,-122.415],[37.725,-122.412],[37.728,-122.41]]
+            },
+            {
+                id: 16, name: "Daeodon", species: "Daeodon shoshonensis",
+                type: "mammal", threat: "High", tracking: "forecast",
+                lat: 37.7410, lng: -122.4690, radius: 1500,
+                emoji: "\u{1F417}",
+                desc: "WARNING: 'Hell Pig' predicted to enter Stern Grove. 1.8m tall, bone-crushing jaws, omnivorous and highly aggressive. Known to charge without provocation. Sunset District residents advised to stay indoors. Do NOT leave food waste outside.",
+                time: "Forecast window: next 4-8 hours | Issued 1 hr ago",
+                source: "raptorAI.gov/forecast/SF-MAM-2026-0124",
+                gauges: { confident: 68, dangerous: 6, soon: "~5 hours" },
+                migration: [[37.73,-122.50],[37.733,-122.49],[37.736,-122.48],[37.739,-122.475],[37.741,-122.469]]
+            },
+            // ── Flood Forecasts — City Flooding ──
+            {
+                id: 17, name: "Leedsichthys", species: "Leedsichthys problematicus",
+                type: "marine", threat: "Severe", tracking: "forecast",
+                lat: 37.7935, lng: -122.3920, radius: 3200,
+                emoji: "\u{1F40B}",
+                desc: "FLOOD WARNING: 16-meter filter-feeding fish displacing massive volumes of water into the Embarcadero. Storm drains overwhelmed — water level rising 2 ft/hr along the waterfront from Pier 1 to Pier 39. MUNI service suspended. Embarcadero BART station CLOSED. Evacuate ground-floor businesses immediately.",
+                time: "Flood forecast: next 1-4 hours | Issued 15 min ago",
+                source: "raptorAI.gov/forecast/SF-FLD-2026-0008",
+                gauges: { confident: 89, dangerous: 8, soon: "~1 hour" },
+                migration: [[37.81,-122.37],[37.805,-122.38],[37.80,-122.385],[37.797,-122.39],[37.7935,-122.392]]
+            },
+            {
+                id: 18, name: "Basilosaurus", species: "Basilosaurus cetoides",
+                type: "marine", threat: "Extreme", tracking: "forecast",
+                lat: 37.7700, lng: -122.3900, radius: 2800,
+                emoji: "\u{1F40D}",
+                desc: "FLOOD WARNING: 18-meter archaic whale thrashing in Mission Creek Channel. Massive displacement waves flooding Mission Bay and UCSF Medical Center ground floors. Water level 3.5 ft above normal. Power outages reported across 6 blocks. All traffic on 3rd Street HALTED. National Guard deployed.",
+                time: "Flood forecast: next 2-6 hours | Issued 20 min ago",
+                source: "raptorAI.gov/forecast/SF-FLD-2026-0009",
+                gauges: { confident: 85, dangerous: 9, soon: "~30 min" },
+                migration: [[37.78,-122.37],[37.777,-122.38],[37.774,-122.385],[37.772,-122.388],[37.770,-122.390]]
+            },
+            {
+                id: 19, name: "Livyatan", species: "Livyatan melvillei",
+                type: "marine", threat: "Extreme", tracking: "forecast",
+                lat: 37.8040, lng: -122.4370, radius: 3500,
+                emoji: "\u{1F433}",
+                desc: "FLOOD WARNING: Prehistoric sperm whale (~17m) surfacing repeatedly in the Marina. Each breach sends 4-foot surge waves across Marina Green and into the Marina District. Yacht Harbor destroyed. Flooding extends 6 blocks inland — Chestnut St under 2 ft of water. MANDATORY EVACUATION in effect for Marina, Cow Hollow, and Pacific Heights below Fillmore.",
+                time: "Flood forecast: active now | Issued 8 min ago",
+                source: "raptorAI.gov/forecast/SF-FLD-2026-0010",
+                gauges: { confident: 95, dangerous: 10, soon: "Active now" },
+                migration: [[37.83,-122.44],[37.82,-122.44],[37.815,-122.438],[37.81,-122.437],[37.804,-122.437]]
+            },
+            // ── Quetzalcoatlus Horde — West to East Flythrough ──
+            {
+                id: 20, name: "Quetzalcoatlus α", species: "Quetzalcoatlus northropi",
+                type: "pterosaur", threat: "Extreme", tracking: "live",
+                lat: 37.800, lng: -122.520, radius: 3000,
+                emoji: "\u{1F985}",
+                desc: "HORDE ALERT: Lead element of Quetzalcoatlus formation. Wingspan 11m, altitude ~200ft. Moving due east at high speed. Part of coordinated flock of 7+. GROUND ALL AIRCRAFT. Seek hard cover immediately.",
+                time: "Alert active | Last ping: 2 sec ago",
+                source: "raptorAI.gov/alerts/SF-2026-0900",
+                gauges: { confident: 96, dangerous: 10, soon: "Active now" },
+                stats: { speed: "55 mph", weight: "500 lb", sightings: "7" }
+            },
+            {
+                id: 21, name: "Quetzalcoatlus β", species: "Quetzalcoatlus northropi",
+                type: "pterosaur", threat: "Extreme", tracking: "live",
+                lat: 37.790, lng: -122.535, radius: 2800,
+                emoji: "\u{1F985}",
+                desc: "HORDE ALERT: Second element of Quetzalcoatlus formation. Flying in echelon behind lead. Altitude ~250ft. Do NOT attempt visual tracking from open areas — seek hard cover.",
+                time: "Alert active | Last ping: 3 sec ago",
+                source: "raptorAI.gov/alerts/SF-2026-0901",
+                gauges: { confident: 93, dangerous: 10, soon: "Active now" },
+                stats: { speed: "52 mph", weight: "520 lb", sightings: "7" }
+            },
+            {
+                id: 22, name: "Quetzalcoatlus γ", species: "Quetzalcoatlus northropi",
+                type: "pterosaur", threat: "Extreme", tracking: "live",
+                lat: 37.810, lng: -122.540, radius: 2600,
+                emoji: "\u{1F985}",
+                desc: "HORDE ALERT: Northern flank element. Slightly higher altitude (~300ft). Erratic flight pattern — may be scouting. All residents north of Geary Blvd take cover.",
+                time: "Alert active | Last ping: 4 sec ago",
+                source: "raptorAI.gov/alerts/SF-2026-0902",
+                gauges: { confident: 90, dangerous: 9, soon: "Active now" },
+                stats: { speed: "58 mph", weight: "480 lb", sightings: "7" }
+            },
+            {
+                id: 23, name: "Quetzalcoatlus δ", species: "Quetzalcoatlus northropi",
+                type: "pterosaur", threat: "Extreme", tracking: "live",
+                lat: 37.775, lng: -122.530, radius: 2800,
+                emoji: "\u{1F985}",
+                desc: "HORDE ALERT: Southern flank element. Low altitude (~150ft). Shadow reports across Sunset District. Extreme danger to anyone outdoors. STAY INSIDE.",
+                time: "Alert active | Last ping: 1 sec ago",
+                source: "raptorAI.gov/alerts/SF-2026-0903",
+                gauges: { confident: 94, dangerous: 10, soon: "Active now" },
+                stats: { speed: "50 mph", weight: "530 lb", sightings: "7" }
+            },
+            {
+                id: 24, name: "Quetzalcoatlus ε", species: "Quetzalcoatlus northropi",
+                type: "pterosaur", threat: "Extreme", tracking: "live",
+                lat: 37.785, lng: -122.555, radius: 2500,
+                emoji: "\u{1F985}",
+                desc: "HORDE ALERT: Rear guard element. Largest individual in the flock — estimated wingspan 12m+. Lagging behind main formation by ~0.5 miles.",
+                time: "Alert active | Last ping: 5 sec ago",
+                source: "raptorAI.gov/alerts/SF-2026-0904",
+                gauges: { confident: 88, dangerous: 10, soon: "Active now" },
+                stats: { speed: "48 mph", weight: "570 lb", sightings: "7" }
+            },
+            {
+                id: 25, name: "Quetzalcoatlus ζ", species: "Quetzalcoatlus northropi",
+                type: "pterosaur", threat: "Severe", tracking: "live",
+                lat: 37.815, lng: -122.550, radius: 2400,
+                emoji: "\u{1F985}",
+                desc: "HORDE ALERT: Far-north outrider. Drifting slightly north of main formation toward the Golden Gate. May split from horde. Monitoring closely.",
+                time: "Alert active | Last ping: 6 sec ago",
+                source: "raptorAI.gov/alerts/SF-2026-0905",
+                gauges: { confident: 82, dangerous: 8, soon: "Active now" },
+                stats: { speed: "54 mph", weight: "490 lb", sightings: "7" }
+            },
+            {
+                id: 26, name: "Quetzalcoatlus η", species: "Quetzalcoatlus northropi",
+                type: "pterosaur", threat: "Severe", tracking: "live",
+                lat: 37.770, lng: -122.545, radius: 2600,
+                emoji: "\u{1F985}",
+                desc: "HORDE ALERT: Far-south outrider. Lowest altitude in the flock (~100ft). Casting massive shadow over residential blocks. Multiple 911 calls. Extreme caution advised.",
+                time: "Alert active | Last ping: 4 sec ago",
+                source: "raptorAI.gov/alerts/SF-2026-0906",
+                gauges: { confident: 85, dangerous: 9, soon: "Active now" },
+                stats: { speed: "51 mph", weight: "510 lb", sightings: "7" }
+            }
+        ];
+
+        // ── Map Init ──
+        const map = L.map('map', { zoomControl: false, attributionControl: true }).setView(CENTER, DEFAULT_ZOOM);
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/">CARTO</a>',
+            subdomains: 'abcd', maxZoom: 20
+        }).addTo(map);
+
+        document.getElementById('zoomIn').addEventListener('click', () => map.zoomIn());
+        document.getElementById('zoomOut').addEventListener('click', () => map.zoomOut());
+
+        // ── User Location ──
+        const userIcon = L.divIcon({ className: '', html: '<div class="user-marker"></div>', iconSize: [16,16], iconAnchor: [8,8] });
+        const userMarker = L.marker(CENTER, { icon: userIcon, zIndexOffset: 9999 }).addTo(map);
+
+        if (navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition(
+                (pos) => { const ll = [pos.coords.latitude, pos.coords.longitude]; userMarker.setLatLng(ll); map.setView(ll, DEFAULT_ZOOM); },
+                () => {}
+            );
+        }
+        document.getElementById('locateBtn').addEventListener('click', () => {
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(
+                    (pos) => { const ll = [pos.coords.latitude, pos.coords.longitude]; userMarker.setLatLng(ll); map.setView(ll, 15, {animate:true}); },
+                    () => map.setView(CENTER, DEFAULT_ZOOM, {animate:true})
+                );
+            }
+        });
+
+        // ── Render Creatures ──
+        const markerLayers = {};
+
+        creatures.forEach(c => {
+            const color = getThreatColor(c);
+            const isLive = c.tracking === 'live';
+            const allLayers = [];
+
+            if (isLive) {
+                // ── Live: irregular tornado-warning style zone ──
+                const liveCoords = irregularPolygon(c.lat, c.lng, c.radius, 10);
+                const liveZone = L.polygon(liveCoords, {
+                    color: color, fillColor: color,
+                    fillOpacity: 0.10, weight: 2, opacity: 0.5
+                }).addTo(map);
+                allLayers.push(liveZone);
+            } else {
+                // ── Forecast: irregular polygon affected area ──
+                const polyCoords = irregularPolygon(c.lat, c.lng, c.radius, 12);
+
+                // Inner fill
+                const innerCoords = irregularPolygon(c.lat, c.lng, c.radius * 0.5, 10);
+                const innerZone = L.polygon(innerCoords, {
+                    color: 'transparent', fillColor: color, fillOpacity: 0.12, weight: 0
+                }).addTo(map);
+                allLayers.push(innerZone);
+
+                // Outer zone
+                const outerZone = L.polygon(polyCoords, {
+                    color: color, fillColor: color, fillOpacity: 0.05,
+                    weight: 1.5, opacity: 0.3, dashArray: '8 6'
+                }).addTo(map);
+                allLayers.push(outerZone);
+
+                // Migration trail
+                if (c.migration) {
+                    const trail = L.polyline(c.migration, {
+                        color: color, weight: 2.5, opacity: 0.45,
+                        dashArray: '6 8', lineCap: 'round'
+                    }).addTo(map);
+                    allLayers.push(trail);
+
+                    // Arrows
+                    for (let i = 1; i < c.migration.length; i++) {
+                        const from = c.migration[i-1], to = c.migration[i];
+                        const mid = [(from[0]+to[0])/2, (from[1]+to[1])/2];
+                        const angle = Math.atan2(to[1]-from[1], to[0]-from[0]) * (180/Math.PI);
+                        const arrow = L.marker(mid, {
+                            icon: L.divIcon({
+                                className: '',
+                                html: `<div style="width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-bottom:8px solid ${color};opacity:0.45;transform:rotate(${-angle+90}deg)"></div>`,
+                                iconSize: [10,8], iconAnchor: [5,4]
+                            }), interactive: false
+                        }).addTo(map);
+                        allLayers.push(arrow);
+                    }
+
+                    // Origin
+                    const origin = L.circleMarker(c.migration[0], {
+                        radius: 4, color: color, fillColor: color,
+                        fillOpacity: 0.3, weight: 1.5, opacity: 0.4
+                    }).addTo(map);
+                    allLayers.push(origin);
+                }
+            }
+
+            // ── Marker dot ──
+            const icon = L.divIcon({
+                className: '',
+                html: `<div class="creature-marker ${isLive ? 'live' : 'forecast'}" style="background:${color}"></div>`,
+                iconSize: [24,24], iconAnchor: [12,12]
+            });
+            const marker = L.marker([c.lat, c.lng], { icon: icon }).addTo(map);
+            marker.on('click', () => openCreaturePanel(c));
+            allLayers.forEach(l => { if (l.on) l.on('click', () => openCreaturePanel(c)); });
+
+            // ── Map label next to marker ──
+            const labelIcon = L.divIcon({
+                className: '',
+                html: `<div class="map-label">
+                    <span class="label-status ${c.tracking}">${isLive ? 'LIVE' : 'FORECAST'}</span>
+                    <span class="label-name">${c.name}</span>
+                </div>`,
+                iconSize: [0,0],
+                iconAnchor: [-18, 20]
+            });
+            const label = L.marker([c.lat, c.lng], { icon: labelIcon, interactive: false }).addTo(map);
+            allLayers.push(label);
+
+            markerLayers[c.id] = { marker, layers: allLayers, creature: c };
+        });
+
+        // ── Live drift — different behavior per creature ──
+        const driftData = {
+            1: { heading: Math.PI * 0.5, speed: 1.2, mode: 'directional' },   // Utahraptor — heading east
+            3: { heading: Math.PI * 0.05, speed: 0.4, mode: 'directional' },  // Pacific Mastodon — slow, heading east toward the water
+            8: { mode: 'wander', speed: 0.3 },                                 // Pachyrhinosaurus — slow wander in place
+            9: { mode: 'wander', speed: 0.05 },                                // Arambourgiania — idle, perched on Coit Tower
+            10: { mode: 'wander', speed: 0.8 },                                // Smilodon — prowling around Noe Valley
+            11: { heading: Math.PI * 0.3, speed: 0.6, mode: 'directional' },   // Dire Wolf — heading northeast through Chinatown
+            // ── Quetzalcoatlus Horde — all heading due east ──
+            20: { heading: Math.PI * 0.5, speed: 2.8, mode: 'directional' },   // Quetzalcoatlus α — lead
+            21: { heading: Math.PI * 0.5, speed: 2.6, mode: 'directional' },   // Quetzalcoatlus β
+            22: { heading: Math.PI * 0.5, speed: 2.9, mode: 'directional' },   // Quetzalcoatlus γ — north flank
+            23: { heading: Math.PI * 0.5, speed: 2.5, mode: 'directional' },   // Quetzalcoatlus δ — south flank
+            24: { heading: Math.PI * 0.5, speed: 2.3, mode: 'directional' },   // Quetzalcoatlus ε — rear guard
+            25: { heading: Math.PI * 0.48, speed: 2.7, mode: 'directional' },  // Quetzalcoatlus ζ — drifting slightly north
+            26: { heading: Math.PI * 0.52, speed: 2.5, mode: 'directional' }   // Quetzalcoatlus η — drifting slightly south
+        };
+
+        setInterval(() => {
+            creatures.forEach(c => {
+                if (c._hidden && !map.hasLayer(markerLayers[c.id]?.marker)) return;
+                if (c._killed) return;
+                if (pausedCreatures.has(c.id)) return;
+                const entry = markerLayers[c.id];
+                if (!entry) return;
+                const drift = driftData[c.id] || (c.tracking === 'forecast' ? { mode: 'wander', speed: 0.8 } : { mode: 'wander', speed: 0.4 });
+                const pos = entry.marker.getLatLng();
+
+                let dLat, dLng;
+                if (drift.mode === 'wander') {
+                    // Slow random movement, stays near same area
+                    dLat = (Math.random() - 0.5) * 0.00015 * drift.speed;
+                    dLng = (Math.random() - 0.5) * 0.00015 * drift.speed;
+                } else {
+                    // Directional with wobble
+                    const step = 0.00035 * drift.speed;
+                    const wobble = 0.00012;
+                    dLat = Math.cos(drift.heading) * step + (Math.random() - 0.5) * wobble;
+                    dLng = Math.sin(drift.heading) * step + (Math.random() - 0.5) * wobble;
+                }
+
+                const nl = [pos.lat + dLat, pos.lng + dLng];
+                entry.marker.setLatLng(nl);
+
+                // Move ALL layers with the creature — regenerate polygons
+                entry.layers.forEach(l => {
+                    if (l.setLatLng) {
+                        // Markers / labels
+                        l.setLatLng(nl);
+                    } else if (l.getLatLngs && l.setLatLngs) {
+                        // Polygons — shift every vertex by the same delta
+                        const latlngs = l.getLatLngs();
+                        const shifted = shiftPolygon(latlngs, dLat, dLng);
+                        l.setLatLngs(shifted);
+                    }
+                });
+            });
+        }, 2000);
+
+        // Helper: recursively shift polygon coordinates
+        function shiftPolygon(coords, dLat, dLng) {
+            if (Array.isArray(coords[0]) && typeof coords[0][0] !== 'number') {
+                // Nested arrays (Leaflet polygon rings)
+                return coords.map(ring => shiftPolygon(ring, dLat, dLng));
+            }
+            return coords.map(ll => {
+                if (ll.lat !== undefined) return L.latLng(ll.lat + dLat, ll.lng + dLng);
+                return [ll[0] + dLat, ll[1] + dLng];
+            });
+        }
+
+        // ── Creature Panel ──
+        const panel = document.getElementById('creaturePanel');
+
+        let currentCreature = null;
+        const aiBackdrop = document.getElementById('aiSummaryBackdrop');
+
+        function openCreaturePanel(c) {
+            currentCreature = c;
+            const isLive = c.tracking === 'live';
+            const bar = document.getElementById('panelAlertBar');
+            bar.className = 'panel-alert-bar ' + c.tracking;
+            document.getElementById('panelAlertText').textContent = isLive
+                ? 'Live Tracking'
+                : 'Forecast Advisory';
+
+            document.getElementById('creatureName').textContent = c.name;
+            document.getElementById('creatureSpecies').textContent = c.species;
+            document.getElementById('creatureDesc').textContent = c.desc;
+            document.getElementById('panelTime').textContent = c.time;
+            document.getElementById('panelSource').textContent = c.source;
+
+            // Sighting image
+            const sightingBox = document.getElementById('sightingImageBox');
+            if (c.image) {
+                sightingBox.className = 'sighting-image-box has-image';
+                sightingBox.innerHTML = `<img src="${c.image}" alt="${c.name} sighting" style="object-position: ${c.imagePosition || 'center'}">`;
+            } else {
+                sightingBox.className = 'sighting-image-box';
+                sightingBox.innerHTML = `
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                    <span>No sighting images available</span>
+                    <button class="sighting-upload-btn">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                        Upload sighting
+                    </button>`;
+            }
+
+            document.getElementById('creatureTags').innerHTML = `
+                <span class="creature-tag tag-danger">${c.threat} Threat</span>
+                <span class="creature-tag tag-type">${c.type}</span>
+            `;
+
+            // Build gauges
+            let gaugeHTML = '';
+            gaugeHTML += buildConfidenceGauge(c.gauges.confident);
+            gaugeHTML += buildDangerGauge(c.gauges.dangerous);
+            gaugeHTML += buildSoonText(c.gauges.soon);
+            document.getElementById('gaugeCharts').innerHTML = gaugeHTML;
+
+            // AI Summary button
+            const aiBtn = document.getElementById('aiSummaryBtn');
+            aiBtn.style.display = c.aiSummary ? 'flex' : 'none';
+
+            // Close any open AI overlay
+            aiBackdrop.classList.remove('open');
+
+            panel.classList.add('open');
+        }
+
+        // AI Summary modal
+        let aiAnimTimer = null;
+
+        function clearAiAnimation() {
+            if (aiAnimTimer) { clearTimeout(aiAnimTimer); aiAnimTimer = null; }
+            document.querySelectorAll('.ai-step').forEach(s => { s.className = 'ai-step'; });
+            document.getElementById('aiSummaryText').innerHTML = '';
+        }
+
+        function runAiAnimation(fullText) {
+            clearAiAnimation();
+            const steps = ['aiStep1','aiStep2','aiStep3','aiStep4'];
+            const textEl = document.getElementById('aiSummaryText');
+            let stepIdx = 0;
+
+            function showStep() {
+                if (stepIdx > 0) {
+                    const prev = document.getElementById(steps[stepIdx-1]);
+                    prev.classList.remove('active');
+                    prev.classList.add('done');
+                }
+                if (stepIdx < steps.length) {
+                    const curr = document.getElementById(steps[stepIdx]);
+                    curr.classList.add('visible', 'active');
+                    stepIdx++;
+                    aiAnimTimer = setTimeout(showStep, 600 + Math.random() * 400);
+                } else {
+                    // Start typing
+                    let charIdx = 0;
+                    function typeChar() {
+                        if (charIdx <= fullText.length) {
+                            textEl.innerHTML = fullText.substring(0, charIdx) + '<span class="ai-typing-cursor"></span>';
+                            charIdx++;
+                            aiAnimTimer = setTimeout(typeChar, 12 + Math.random() * 8);
+                        } else {
+                            textEl.textContent = fullText;
+                        }
+                    }
+                    typeChar();
+                }
+            }
+            showStep();
+        }
+
+        document.getElementById('aiSummaryBtn').addEventListener('click', () => {
+            if (!currentCreature || !currentCreature.aiSummary) return;
+            // Update AI summary image
+            const aiImgBox = document.getElementById('aiSummaryImage');
+            if (currentCreature.image) {
+                aiImgBox.className = 'ai-summary-image has-image';
+                aiImgBox.innerHTML = `<img src="${currentCreature.image}" alt="${currentCreature.name} sighting" style="object-position: ${currentCreature.imagePosition || 'center'}">`;
+            } else {
+                aiImgBox.className = 'ai-summary-image';
+                aiImgBox.innerHTML = `
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                    <span>No verified image on file</span>
+                    <button class="sighting-upload-btn">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                        Submit sighting photo
+                    </button>`;
+            }
+            aiBackdrop.classList.add('open');
+            runAiAnimation(currentCreature.aiSummary);
+        });
+
+        document.getElementById('aiSummaryClose').addEventListener('click', () => {
+            aiBackdrop.classList.remove('open');
+            clearAiAnimation();
+        });
+
+        aiBackdrop.addEventListener('click', (e) => {
+            if (e.target === aiBackdrop) {
+                aiBackdrop.classList.remove('open');
+                clearAiAnimation();
+            }
+        });
+
+        document.getElementById('closePanel').addEventListener('click', () => {
+            panel.classList.remove('open');
+            aiBackdrop.classList.remove('open');
+        });
+        map.on('click', (e) => {
+            if (!e.originalEvent.target.closest('.creature-marker')) panel.classList.remove('open');
+        });
+
+        // ── Filters ──
+        const chips = document.querySelectorAll('.filter-chip');
+
+        function showCreature(id, show) {
+            const c = creatures.find(cr => cr.id === id);
+            if (c && c._killed) show = false;
+            const e = markerLayers[id];
+            if (show) { map.addLayer(e.marker); e.layers.forEach(l => map.addLayer(l)); }
+            else { map.removeLayer(e.marker); e.layers.forEach(l => map.removeLayer(l)); }
+        }
+
+        function applyFilter(filter) {
+            creatures.forEach(c => showCreature(c.id, filter === 'all' || c.type === filter));
+        }
+
+        chips.forEach(chip => {
+            chip.addEventListener('click', () => {
+                chips.forEach(c => c.classList.remove('active'));
+                chip.classList.add('active');
+                applyFilter(chip.dataset.filter);
+                document.querySelectorAll('.filter-dropdown-item').forEach(i => i.classList.remove('active'));
+            });
+        });
+
+        const addBtn = document.getElementById('filterAddBtn');
+        const dropdown = document.getElementById('filterDropdown');
+        addBtn.addEventListener('click', (e) => { e.stopPropagation(); addBtn.classList.toggle('open'); dropdown.classList.toggle('open'); });
+        document.addEventListener('click', () => { addBtn.classList.remove('open'); dropdown.classList.remove('open'); });
+        dropdown.addEventListener('click', (e) => e.stopPropagation());
+
+        document.querySelectorAll('.filter-dropdown-item[data-filter]').forEach(item => {
+            item.addEventListener('click', () => {
+                const f = item.dataset.filter;
+                document.querySelectorAll('.filter-dropdown-item').forEach(i => i.classList.remove('active'));
+                item.classList.add('active');
+                chips.forEach(c => c.classList.remove('active'));
+                const m = document.querySelector(`.filter-chip[data-filter="${f}"]`);
+                if (m) m.classList.add('active');
+                applyFilter(f);
+                addBtn.classList.remove('open'); dropdown.classList.remove('open');
+            });
+        });
+
+        document.querySelectorAll('.filter-dropdown-item[data-tracking]').forEach(item => {
+            item.addEventListener('click', () => {
+                const mode = item.dataset.tracking;
+                document.querySelectorAll('.filter-dropdown-item').forEach(i => i.classList.remove('active'));
+                item.classList.add('active');
+                chips.forEach(c => c.classList.remove('active'));
+                creatures.forEach(c => showCreature(c.id, c.tracking === mode));
+                addBtn.classList.remove('open'); dropdown.classList.remove('open');
+            });
+        });
+
+        document.querySelectorAll('.filter-dropdown-item[data-threat]').forEach(item => {
+            item.addEventListener('click', () => {
+                const level = item.dataset.threat;
+                document.querySelectorAll('.filter-dropdown-item').forEach(i => i.classList.remove('active'));
+                item.classList.add('active');
+                chips.forEach(c => c.classList.remove('active'));
+                const rank = {'Low':1,'Moderate':2,'High':3,'Severe':4,'Extreme':5};
+                const min = level === 'extreme' ? 5 : 3;
+                creatures.forEach(c => showCreature(c.id, (rank[c.threat]||0) >= min));
+                addBtn.classList.remove('open'); dropdown.classList.remove('open');
+            });
+        });
+
+        // ── Search filter ──
+        const searchInput = document.getElementById('searchInput');
+        function isCreatureVisible(c) {
+            return map.hasLayer(markerLayers[c.id]?.marker);
+        }
+        searchInput.addEventListener('input', () => {
+            const query = searchInput.value.trim().toLowerCase();
+            if (!query) {
+                // Reset: show all non-hidden, non-killed creatures
+                creatures.forEach(c => {
+                    if (c._hidden && !isCreatureVisible(c)) return;
+                    showCreature(c.id, true);
+                });
+                chips.forEach(c => c.classList.remove('active'));
+                const allChip = document.querySelector('.filter-chip[data-filter="all"]');
+                if (allChip) allChip.classList.add('active');
+                return;
+            }
+            creatures.forEach(c => {
+                const match = c.name.toLowerCase().includes(query) ||
+                              c.species.toLowerCase().includes(query) ||
+                              c.type.toLowerCase().includes(query);
+                // Only affect creatures that are currently on the map or non-hidden
+                if (c._hidden && !isCreatureVisible(c)) return;
+                showCreature(c.id, match);
+                if (match && map.hasLayer(markerLayers[c.id]?.marker)) {
+                    map.panTo(markerLayers[c.id].marker.getLatLng(), { animate: true });
+                }
+            });
+        });
+
+        // ── VIDEO RIG: Pachyrhinosaurus reveal sequence ──
+        // Hide Pachyrhinosaurus on load
+        showCreature(8, false);
+
+        let notifTimer = null;
+        let notifReady = false;
+        const notifBadge = document.getElementById('notifBadge');
+        const notifDropdown = document.getElementById('notifDropdown');
+        const alertsBtn = document.getElementById('alertsBtn');
+        const settingsBtn = document.getElementById('settingsBtn');
+
+        // Settings click → start 10s countdown, then show badge + unhide creature
+        settingsBtn.addEventListener('click', () => {
+            if (notifTimer || notifReady) return; // only trigger once
+            notifTimer = setTimeout(() => {
+                // Show badge
+                notifBadge.style.display = 'flex';
+                notifReady = true;
+                // Unhide creature on map immediately (but user won't see it — it's far south)
+                showCreature(8, true);
+            }, 10000);
+        });
+
+        // Bell click → toggle notification dropdown
+        alertsBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (!notifReady) return;
+            notifDropdown.classList.toggle('open');
+        });
+
+        // Click the pachyrhinosaurus notification → pan to it + open panel
+        document.getElementById('pachyNotif').addEventListener('click', () => {
+            const pachy = creatures.find(c => c.id === 8);
+            // Close dropdown, hide badge
+            notifDropdown.classList.remove('open');
+            notifBadge.style.display = 'none';
+
+            // Pan to it and open panel
+            map.flyTo([pachy.lat, pachy.lng], 15, { duration: 1.5 });
+            setTimeout(() => openCreaturePanel(pachy), 1600);
+        });
+
+        // Close dropdown when clicking elsewhere
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest('#alertsBtn') && !e.target.closest('#notifDropdown')) {
+                notifDropdown.classList.remove('open');
+            }
+        });
+
+        // ── Proximity kill: if two live dots get close, stronger one pauses, weaker disappears, then stronger continues ──
+        const threatRank = { 'Low': 1, 'Moderate': 2, 'High': 3, 'Severe': 4, 'Extreme': 5 };
+        const killProximity = 0.002; // ~200m in lat/lng degrees
+        const killDelay = 3000; // overlap 3 seconds before kill
+        let killTimers = {};
+        const pausedCreatures = new Set();
+
+        setInterval(() => {
+            const liveCreatures = creatures.filter(c =>
+                c.tracking === 'live' && !c._killed && !c._flyby && map.hasLayer(markerLayers[c.id]?.marker)
+            );
+            for (let i = 0; i < liveCreatures.length; i++) {
+                for (let j = i + 1; j < liveCreatures.length; j++) {
+                    const a = liveCreatures[i], b = liveCreatures[j];
+                    const posA = markerLayers[a.id].marker.getLatLng();
+                    const posB = markerLayers[b.id].marker.getLatLng();
+                    const dist = Math.sqrt(Math.pow(posA.lat - posB.lat, 2) + Math.pow(posA.lng - posB.lng, 2));
+
+                    const pairKey = Math.min(a.id, b.id) + '-' + Math.max(a.id, b.id);
+                    if (dist < killProximity) {
+                        if (!killTimers[pairKey]) {
+                            const killer = (threatRank[a.threat] || 0) >= (threatRank[b.threat] || 0) ? a : b;
+                            const victim = killer === a ? b : a;
+
+                            // Snap killer directly onto victim's position
+                            const victimPos = markerLayers[victim.id].marker.getLatLng();
+                            const killerEntry = markerLayers[killer.id];
+                            const oldPos = killerEntry.marker.getLatLng();
+                            const snapDLat = victimPos.lat - oldPos.lat;
+                            const snapDLng = victimPos.lng - oldPos.lng;
+                            killerEntry.marker.setLatLng(victimPos);
+                            killerEntry.layers.forEach(l => {
+                                if (l.setLatLng) l.setLatLng(victimPos);
+                                else if (l.getLatLngs && l.setLatLngs) l.setLatLngs(shiftPolygon(l.getLatLngs(), snapDLat, snapDLng));
+                            });
+
+                            // Pause killer on top of victim
+                            pausedCreatures.add(killer.id);
+
+                            killTimers[pairKey] = setTimeout(() => {
+                                // Kill the weaker one
+                                victim._killed = true;
+                                showCreature(victim.id, false);
+                                // Unpause the killer after 2 more seconds
+                                setTimeout(() => {
+                                    pausedCreatures.delete(killer.id);
+                                }, 2000);
+                            }, killDelay);
+                        }
+                    } else {
+                        if (killTimers[pairKey]) {
+                            clearTimeout(killTimers[pairKey]);
+                            delete killTimers[pairKey];
+                            pausedCreatures.delete(a.id);
+                            pausedCreatures.delete(b.id);
+                        }
+                    }
+                }
+            }
+        }, 1000);
+        // ── Fullscreen Toggle ──
+        const fsBtn = document.getElementById('fullscreenBtn');
+        const fsEnter = document.getElementById('fsEnterIcon');
+        const fsExit = document.getElementById('fsExitIcon');
+        const wrapper = document.getElementById('aspectWrapper');
+
+        fsBtn.addEventListener('click', () => {
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen().catch(() => {});
+            } else {
+                document.exitFullscreen();
+            }
+        });
+
+        document.addEventListener('fullscreenchange', () => {
+            const isFs = !!document.fullscreenElement;
+            fsEnter.style.display = isFs ? 'none' : '';
+            fsExit.style.display = isFs ? '' : 'none';
+            // Leaflet needs a resize nudge after fullscreen change
+            setTimeout(() => map.invalidateSize(), 100);
+        });
+        // ── Report Creature Modal ──
+        const reportBackdrop = document.getElementById('reportBackdrop');
+        const reportClose = document.getElementById('reportClose');
+        const reportSightingBtn = document.getElementById('reportSightingBtn');
+        const reportUploadZone = document.getElementById('reportUploadZone');
+        const reportFileInput = document.getElementById('reportFileInput');
+        const reportUploadPlaceholder = document.getElementById('reportUploadPlaceholder');
+        const reportUploadPreview = document.getElementById('reportUploadPreview');
+        const reportPreviewImg = document.getElementById('reportPreviewImg');
+        const reportFileName = document.getElementById('reportFileName');
+        const reportRemoveFile = document.getElementById('reportRemoveFile');
+        const reportCoords = document.getElementById('reportCoords');
+        const reportSubmit = document.getElementById('reportSubmit');
+        const reportThreatChips = document.getElementById('reportThreatChips');
+
+        function openReportModal() {
+            reportBackdrop.classList.add('open');
+            // Set current map center as location
+            const center = map.getCenter();
+            reportCoords.textContent = center.lat.toFixed(4) + ', ' + center.lng.toFixed(4);
+        }
+
+        function closeReportModal() {
+            reportBackdrop.classList.remove('open');
+        }
+
+        function resetReportForm() {
+            document.getElementById('reportSpecies').value = '';
+            document.getElementById('reportNotes').value = '';
+            reportFileInput.value = '';
+            reportUploadPlaceholder.style.display = '';
+            reportUploadPreview.style.display = 'none';
+            reportUploadZone.classList.remove('has-file');
+            reportThreatChips.querySelectorAll('.report-threat-chip').forEach(c => c.classList.remove('selected'));
+            reportSubmit.classList.remove('success');
+            reportSubmit.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>Submit Sighting Report';
+        }
+
+        reportSightingBtn.addEventListener('click', () => {
+            resetReportForm();
+            openReportModal();
+        });
+
+        reportClose.addEventListener('click', closeReportModal);
+        reportBackdrop.addEventListener('click', (e) => {
+            if (e.target === reportBackdrop) closeReportModal();
+        });
+
+        // Threat level chips
+        reportThreatChips.querySelectorAll('.report-threat-chip').forEach(chip => {
+            chip.addEventListener('click', () => {
+                reportThreatChips.querySelectorAll('.report-threat-chip').forEach(c => c.classList.remove('selected'));
+                chip.classList.add('selected');
+            });
+        });
+
+        // File upload
+        function handleReportFile(file) {
+            if (!file || !file.type.startsWith('image/')) return;
+            if (file.size > 10 * 1024 * 1024) { alert('File must be under 10MB'); return; }
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                reportPreviewImg.src = e.target.result;
+                reportFileName.textContent = file.name;
+                reportUploadPlaceholder.style.display = 'none';
+                reportUploadPreview.style.display = 'block';
+                reportUploadZone.classList.add('has-file');
+            };
+            reader.readAsDataURL(file);
+        }
+
+        reportUploadZone.addEventListener('click', (e) => {
+            if (e.target.closest('.report-upload-remove')) return;
+            reportFileInput.click();
+        });
+
+        reportFileInput.addEventListener('change', () => {
+            if (reportFileInput.files[0]) handleReportFile(reportFileInput.files[0]);
+        });
+
+        reportRemoveFile.addEventListener('click', (e) => {
+            e.stopPropagation();
+            reportFileInput.value = '';
+            reportUploadPlaceholder.style.display = '';
+            reportUploadPreview.style.display = 'none';
+            reportUploadZone.classList.remove('has-file');
+        });
+
+        // Drag & drop
+        reportUploadZone.addEventListener('dragover', (e) => { e.preventDefault(); reportUploadZone.classList.add('dragover'); });
+        reportUploadZone.addEventListener('dragleave', () => { reportUploadZone.classList.remove('dragover'); });
+        reportUploadZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            reportUploadZone.classList.remove('dragover');
+            if (e.dataTransfer.files[0]) handleReportFile(e.dataTransfer.files[0]);
+        });
+
+        // Submit
+        reportSubmit.addEventListener('click', () => {
+            const species = document.getElementById('reportSpecies').value.trim();
+
+            if (!species) {
+                document.getElementById('reportSpecies').focus();
+                document.getElementById('reportSpecies').style.borderColor = '#c62828';
+                setTimeout(() => document.getElementById('reportSpecies').style.borderColor = '', 2000);
+                return;
+            }
+
+            // Success animation
+            reportSubmit.classList.add('success');
+            reportSubmit.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>Report Submitted';
+            setTimeout(() => {
+                closeReportModal();
+            }, 1400);
+        });
+
+    </script>
+</body>
+</html>
